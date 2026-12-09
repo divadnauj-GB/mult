@@ -1,0 +1,1 @@
+verilator -timing --trace -top tb_BoothMult8bitSR -binary ../sources/tb_BoothMult8bitSR.v ../sources/BoothMult8bitSR2.v 

@@ -1,0 +1,15 @@
+load_upf ../bin/power.upf -scope CPA
+load_upf ../bin/power.upf -scope CSA2
+
+create_supply_port VDD1
+create_supply_port VDD2
+create_supply_port VSS
+create_power_domain PD
+create_supply_net VN1 -domain PD
+connect_supply_net VN1 -ports {VDD1 CPA/VN}
+create_supply_net VN2 -domain PD
+connect_supply_net VN2 -ports {VDD2 CSA2/VN}
+create_supply_net GN -domain PD
+connect_supply_net GN -ports {VSS CPA/GN CSA2/GN}
+set_domain_supply_net PD -primary_power_net VN1 -primary_ground_net GN
+# PD, CPU_1/PD and CPU_2/PD are different power domains
