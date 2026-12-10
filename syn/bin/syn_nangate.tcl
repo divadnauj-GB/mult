@@ -38,7 +38,15 @@ if { $TOPLEVEL  == "BoothMult8bitTMR"} {
     analyze -format verilog -work work ${RTL_PATH}/BoothMult8bit.v
     analyze -format verilog -work work ${RTL_PATH}/BoothMult8bitTMR.v
 } elseif { $TOPLEVEL  == "BoothMult8bitSR"} {
-    analyze -format verilog -work work ${RTL_PATH}/BoothMult8bitSR2.v
+    # HyReMul RTL version (all define module BoothMult8bitSR):
+    #   BoothMult8bitSR4.v  main design: both datapaths, two-rail checker, self-correcting mux (default)
+    #   BoothMult8bitSR3.v  SR4 plus 39 flip-flops (registered select / controller cost)
+    #   BoothMult8bitSR2.v  Pow2 path off, plain mux with select tied to 0: power of the exact datapath
+    #   BoothMult8bitSR.v   2024 version, parity comparison of the duplicated encoder
+    # Choose with: export SR_RTL=BoothMult8bitSR2.v
+    if {[info exists env(SR_RTL)]} { set SR_RTL $env(SR_RTL) } else { set SR_RTL BoothMult8bitSR4.v }
+    puts "HyReMul RTL: ${SR_RTL}"
+    analyze -format verilog -work work ${RTL_PATH}/${SR_RTL}
 } else {
     analyze -format verilog -work work ${RTL_PATH}/BoothMult8bit.v
 }
