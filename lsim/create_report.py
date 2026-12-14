@@ -38,8 +38,9 @@ def main():
     bench = args.benchmark
     
     power_report_file=os.path.join("..","log",f"{top_entity}_{tech}_power3.rpt")
-    area_report_file=os.path.join("..","out",f"{top_entity}_{tech}_area.txt")
-    timing_report_file=os.path.join("..","out",f"{top_entity}_{tech}_timing.txt")
+    out_dir=os.environ.get("SYN_OUT","out")   # syn/out, or syn/$SYN_OUT for the constrained runs
+    area_report_file=os.path.join("..",out_dir,f"{top_entity}_{tech}_area.txt")
+    timing_report_file=os.path.join("..",out_dir,f"{top_entity}_{tech}_timing.txt")
     output_report_file=os.path.join("..","..","lsim",f"{bench}_power_report.csv")
     
     power_report_data= read_file(power_report_file)

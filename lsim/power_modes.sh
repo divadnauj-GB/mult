@@ -4,12 +4,15 @@
 # and per-block power (hier_power.py -> lsim/power_hier.csv) for the power model of the paper (Eq. 9).
 # Replaces the per-node blocks of logic_sim.sh.
 #
+# Run from lsim/ after syn/bin/run_syn.sh; set the clocks first with
+#   python3 clock_periods.py && source clocks.env
 # Run from lsim/ after syn/bin/run_syn.sh. Settings (environment variables, defaults in brackets):
 #   NODES       [asap7 130 45 15 7 5]; a node is skipped when its netlists are missing
 #   BENCHMARKS  [LeNet5 mobilenetv2 resnet18 ResNet50 vgg16 vit]
 #   RUNS        [Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post]
 #   PIPE, LW    the BoothMult8bitSRC parameters used at synthesis (SRC_COMMON in run_syn.sh) [1, 1]
 #   CLK_<node>  clock period in ps, e.g. CLK_15=360 [400 at asap7/15/7/5 nm, 6670 at 45/130 nm]
+#   SYN_OUT     folder of the netlists under syn/ [out]; out_clk for the constrained synthesis
 #
 # Runs:
 #   Mult8, TMR, SR  the unprotected, TMR and HyReMul (SR5, mode M1 without controller) multipliers
@@ -22,6 +25,7 @@
 # the blocks of power_hier.csv (ExactDP, Pow2Mult, MuxSel, GroupCheck, Ctrl, clamps, ZeroGate), not the total.
 
 ROOT_DIR=..
+export SYN_OUT=${SYN_OUT:-out}
 PIPE=${PIPE:-1}
 LW=${LW:-1}
 NODES=(${NODES:-asap7 130 45 15 7 5})
@@ -50,7 +54,7 @@ node_cfg() {
         asap7) LIB_PATH="syn/techlib/ASAP7/db"
                LIB_NAME="asap7sc7p5t_RVT_TT"
                LIB_FILE="$(cd ../syn/techlib/ASAP7/db 2>/dev/null && ls asap7sc7p5t_*_RVT_TT_*.db 2>/dev/null | tr '\n' ' ')"
-               LIB_VERILOG="$(cd .. && ls syn/techlib/ASAP7/verilog/*.v 2>/dev/null | tr '\n' ' ')"
+               LIB_VERILOG="$(cd .. && ls syn/techlib/ASAP7/verilog/asap7sc7p5t_*_RVT_TT_*.v 2>/dev/null | tr '\n' ' ')"
                MAX_PATH_DELAY=${CLK_asap7:-400} ;;
         5)     LIB_PATH="syn/techlib/CNFET-OCL/CNFET5/LIB/CCS"; LIB_NAME="CORE_TypTyp_0p4_25_5nm"
                LIB_FILE="CNFET5_ccs_calibred_TT.db"; LIB_VERILOG=$N15V; MAX_PATH_DELAY=${CLK_5:-400} ;;
@@ -77,13 +81,13 @@ for NODE in "${NODES[@]}"; do
     for RUN in "${RUNS[@]}"; do
         IFS='|' read -r TOP TAG MODE ARGS <<< "$(run_cfg "$RUN")" || continue
         OUT=${TOP}${TAG}
-        NETLIST=../syn/out/${OUT}_${LIB_NAME}.v
+        NETLIST=../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.v
         [ -f "$NETLIST" ] || { echo "skip ${RUN} at ${NODE}: no ${NETLIST}"; continue; }
         PV="-pvalue+tb_${TOP}.MAX_PATH_DELAY=${MAX_PATH_DELAY}"
         [ "$TOP" = "BoothMult8bitSRC" ] && PV="$PV -pvalue+tb_${TOP}.MODE=${MODE} -pvalue+tb_${TOP}.PIPE=${PIPE}"
         rm -rf csrc simv.daidir simv ucli.key
         vcs -timescale=1ps/1ps ../sources/tb_${TOP}_bench.v $PV ${NETLIST} $VFLAGS \
-            -sdf max:tb_${TOP}.dut:../syn/out/${OUT}_${LIB_NAME}.sdf -debug_all -full64 || exit 1
+            -sdf max:tb_${TOP}.dut:../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.sdf -debug_all -full64 || exit 1
         for BENCHMARK in "${BENCHMARKS[@]}"; do
             cp ../sources/benchmarks/Trace_mul_operations_${BENCHMARK}.txt benchmark_data.txt
             rm -f tb_${TOP}.vcd

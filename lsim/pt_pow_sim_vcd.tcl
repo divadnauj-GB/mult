@@ -3,7 +3,7 @@ set TECH $env(LIBNAME)
 set library_file $env(LIBFILE)
 set ROOT_PATH    ../..
 set RTL_PATH     $ROOT_PATH/syn/out
-set GATE_PATH    ../out
+if {[info exists env(SYN_OUT)] && $env(SYN_OUT) != ""} { set GATE_PATH ../$env(SYN_OUT) } else { set GATE_PATH ../out }
 set LOG_PATH     ../log
 
 

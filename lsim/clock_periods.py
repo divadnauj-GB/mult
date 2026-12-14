@@ -40,7 +40,7 @@ def arrival(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out-dir", default=os.path.join("..", "syn", "out"))
+    ap.add_argument("--out-dir", default=os.path.join("..", "syn", os.environ.get("SYN_OUT", "out")))
     ap.add_argument("--margin", type=float, default=0.05)
     ap.add_argument("--step", type=int, default=10)
     ap.add_argument("--unit", action="append", default=[], help="node=ps_per_unit, e.g. 45=1000")

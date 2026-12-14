@@ -15,10 +15,10 @@ LIBS=(
 )
 for entry in "${LIBS[@]}"; do
     NAME=${entry%%|*}; PATTERN=${entry#*|}
-    NETLIST=../syn/out/BoothMult8bitSR_${NAME}.v
+    NETLIST=../syn/${SYN_OUT:-out}/BoothMult8bitSR_${NAME}.v
     [ -f "$NETLIST" ] || { echo "skip ${NAME}: no ${NETLIST}"; continue; }
     LIBFILES=( $PATTERN )
     [ -f "${LIBFILES[0]}" ] || { echo "skip ${NAME}: no Liberty text ${PATTERN}"; continue; }
     python3 scfsim.py --netlist "$NETLIST" --liberty "${LIBFILES[@]}" --top BoothMult8bitSR \
-        --out out/SR5_${NAME} --e error,error_mux --progress 1000
+        --out out/SR5_${NAME}_${SYN_OUT:-out} --e error,error_mux --progress 1000
 done

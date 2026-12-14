@@ -3,7 +3,9 @@ set TECH $env(LIBNAME)
 set library_file $env(LIBFILE)
 set ROOT_PATH    ../..
 set RTL_PATH     $ROOT_PATH/sources
-set GATE_PATH    ../out
+# output folder: syn/out, or syn/$SYN_OUT (e.g. out_clk for the runs with a timing constraint)
+if {[info exists env(SYN_OUT)] && $env(SYN_OUT) != ""} { set GATE_PATH ../$env(SYN_OUT) } else { set GATE_PATH ../out }
+file mkdir $GATE_PATH
 set LOG_PATH     ../log
 
 set OPER_COND    typical
@@ -80,7 +82,8 @@ link
 uniquify
 check_design 
 
-set_operating_conditions $OPER_COND
+# libraries without a 'typical' operating condition (ASAP7: PVT_0P7V_25C) keep their default one
+if {[catch {set_operating_conditions $OPER_COND}]} { puts "Using the library's default operating conditions" }
 
 # ------------------------------------------------------------------------------- #
 #  Compile and Export                                                             #
@@ -91,11 +94,25 @@ set_operating_conditions $OPER_COND
 set sr5_designs [get_designs -quiet {*MuxParityCheck* *MuxSel* *GroupCheck* *MuxPlain* *MuxCell* *ParityTree*}]
 if {[sizeof_collection $sr5_designs] > 0} { set_boundary_optimization $sr5_designs false }
 
-# Sequential BoothMult8bitSRC: optional clock, e.g. export CLK_PERIOD=0.40 (library time unit)
-if { $TOPLEVEL == "BoothMult8bitSRC" && [info exists env(CLK_PERIOD)] && $env(CLK_PERIOD) != "" } {
-    create_clock -name clk -period $env(CLK_PERIOD) [get_ports clk]
-    set_input_delay 0 -clock clk [remove_from_collection [all_inputs] [get_ports clk]]
+# ------------------------------------------------------------------------------- #
+#  Timing constraint (optional): CLK_PERIOD in the library's time unit             #
+#  (run_syn.sh sets it from the clocks of lsim/clocks.env, given in ps).           #
+#  Designs with flip-flops (BoothMult8bitSRC): clock on port clk.                  #
+#  Combinational designs: virtual clock, every input-to-output path within T.      #
+#  Inputs and outputs are referred to the clock with zero delay.                   #
+# ------------------------------------------------------------------------------- #
+if { [info exists env(CLK_PERIOD)] && $env(CLK_PERIOD) != "" } {
+    set T $env(CLK_PERIOD)
+    if { [sizeof_collection [all_registers]] > 0 } {
+        create_clock -name clk -period $T [get_ports clk]
+    } else {
+        create_clock -name clk -period $T
+    }
+    set data_in [remove_from_collection [all_inputs] [get_ports -quiet {clk rst_n}]]
+    set_input_delay 0 -clock clk $data_in
     set_output_delay 0 -clock clk [all_outputs]
+    if { [sizeof_collection [get_ports -quiet rst_n]] > 0 } { set_false_path -from [get_ports rst_n] }
+    puts "Timing constraint: period ${T} (library time unit)"
 }
 
 compile_ultra -no_autoungroup 
@@ -118,5 +135,7 @@ report_area > ${GATE_PATH}/${OUTNAME}_${TECH}_area.txt
 report_area -hierarchy -nosplit > ${GATE_PATH}/${OUTNAME}_${TECH}_area_hier.txt
 report_cell > ${GATE_PATH}/${OUTNAME}_${TECH}_cell.txt
 report_timing -input_pins -nets -nworst 1 -path_type only > ${GATE_PATH}/${OUTNAME}_${TECH}_timing.txt
+report_qor > ${GATE_PATH}/${OUTNAME}_${TECH}_qor.txt
+report_constraint -all_violators > ${GATE_PATH}/${OUTNAME}_${TECH}_violators.txt
 check_design
 quit

@@ -3,6 +3,17 @@
 #   NODES      nodes to run [asap7 130 45 15 7 5]; asap7 is skipped until its .db files exist
 #   SRC_MODES  modes of BoothMult8bitSRC, one netlist each [1 2 3]
 #   SRC_COMMON other BoothMult8bitSRC parameters ["PIPE=1,LW=1"]
+#   CLOCKS     file with the reference clock of each node in ps (export CLK_<node>=<ps>), e.g.
+#              ../../lsim/clocks.env written by lsim/clock_periods.py. When set, every design is
+#              synthesized with a timing constraint of CLK_SCALE x CLK_<node> (iso-frequency per node).
+#              [unset: no constraint]
+#   CLK_SCALE  factor on the reference clock, e.g. 0.8 to ask for a 20% shorter period [1.0]
+#   SYN_OUT    output folder under syn/ [out without constraint, out_clk with one]
+# Examples (from syn/bin):
+#   ./run_syn.sh                                              # area-driven, as before, into syn/out
+#   CLOCKS=../../lsim/clocks.env ./run_syn.sh                 # constrained at the reference clocks, into syn/out_clk
+#   for s in 1.0 0.9 0.8 0.7 0.6; do CLOCKS=../../lsim/clocks.env CLK_SCALE=$s SYN_OUT=out_clk_s$s ./run_syn.sh; done
+#                                                             # sweep; then python3 fmax_summary.py
 # Designs: BoothMult8bit (Mult8), BoothMult8bitTMR, BoothMult8bitSR (SR5 without controller, mode M1,
 # used for the PPA table and the fault simulation) and BoothMult8bitSRC_M<mode> (SR5 with the
 # power-gating controller, for the power of the operating modes).
@@ -11,6 +22,29 @@ export SR_RTL=BoothMult8bitSR5.v
 NODES=(${NODES:-asap7 130 45 15 7 5})
 SRC_MODES=(${SRC_MODES:-1 2 3})
 SRC_COMMON=${SRC_COMMON:-"PIPE=1,LW=1"}
+CLK_SCALE=${CLK_SCALE:-1.0}
+if [ -n "$CLOCKS" ]; then
+    [ -f "$CLOCKS" ] || { echo "CLOCKS file $CLOCKS not found"; exit 1; }
+    source "$CLOCKS"
+    export SYN_OUT=${SYN_OUT:-out_clk}
+else
+    export SYN_OUT=${SYN_OUT:-out}
+fi
+
+# ps per library time unit: ns for IHP 130 nm and NanGate 45 nm, ps for the other libraries
+ps_per_unit() { case $1 in 130|45) echo 1000 ;; *) echo 1 ;; esac; }
+
+clock_cfg() {
+    unset CLK_PERIOD
+    local ref
+    ref=$(eval echo "\${CLK_$1}")
+    if [ -n "$CLOCKS" ] && [ -n "$ref" ]; then
+        export CLK_PERIOD=$(awk -v r="$ref" -v s="$CLK_SCALE" -v u="$(ps_per_unit $1)" 'BEGIN { printf "%.4g", r * s / u }')
+        echo "node $1: clock ${ref} ps x ${CLK_SCALE} -> CLK_PERIOD ${CLK_PERIOD} (library unit)"
+    elif [ -n "$CLOCKS" ]; then
+        echo "node $1: no CLK_$1 in $CLOCKS, synthesized without constraint"
+    fi
+}
 
 node_cfg() {
     case $1 in
@@ -48,6 +82,8 @@ syn_one() {
     for NODE in "${NODES[@]}"; do
         node_cfg "$NODE" || continue
         if [ -z "${LIBFILE// /}" ]; then echo "skip ${NODE}: no library files"; continue; fi
+        clock_cfg "$NODE"
+        mkdir -p ../${SYN_OUT}
         unset DESIGN_TAG SRC_PARAMS
         for TOP in BoothMult8bit BoothMult8bitSR BoothMult8bitTMR; do
             export TOPLEVEL=$TOP

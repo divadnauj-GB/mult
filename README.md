@@ -75,6 +75,26 @@ SR5C (`lsim/power_hier.csv`) instead of differences between SR2, SR3 and SR4.
 | gate-level simulation with SDF of 65,536 operand pairs sampled from each DNN's multiplications (`sources/benchmarks/Trace_mul_operations_*.txt`), PrimeTime PX time-based power, for Mult8, TMR, SR5 and SR5C in each mode (before and after the switch) | `lsim/power_modes.sh` -> `pt_pow_sim_vcd.tcl`, `create_report.py` (totals) and `hier_power.py` (per block, `lsim/power_hier.csv`); `logic_sim.sh` is the older per-node script | Table PPA (power), power of the operating modes (Eq. 9) |
 | stuck-at fault coverage | `fault_sim/scfsim.py` (see its README); every node: `fault_sim/run_nodes.sh` | coverage table, gate-level tables for the DNN campaigns |
 
+## Synthesis with a timing constraint
+
+`run_syn.sh` synthesizes area-driven into `syn/out` by default. With `CLOCKS` it constrains every
+design of a node to one period (iso-frequency): `CLK_SCALE` x the reference clock of that node in
+`lsim/clocks.env` (written by `lsim/clock_periods.py` from the area-driven run: HyReMul's critical
+path + 5%), converted to the library's time unit (ns for IHP 130 and NanGate 45, ps for the others).
+Combinational designs get a virtual clock (every input-to-output path within the period), the
+controller versions a clock on `clk`; inputs and outputs have zero delay, `rst_n` is a false path.
+Results go to `syn/out_clk` (or `SYN_OUT`), with `*_qor.txt` and `*_violators.txt` next to the usual
+reports; `power_modes.sh`, `create_report.py`, `clock_periods.py` and `run_nodes.sh` read the same
+`SYN_OUT`.
+
+```
+cd syn/bin
+CLOCKS=../../lsim/clocks.env ./run_syn.sh                     # reference clocks, into syn/out_clk
+for s in 1.0 0.9 0.8 0.7 0.6; do CLOCKS=../../lsim/clocks.env CLK_SCALE=$s SYN_OUT=out_clk_s$s ./run_syn.sh; done
+python3 fmax_summary.py                                       # shortest period met per design and node, with its area
+cd ../../lsim && source clocks.env && SYN_OUT=out_clk ./power_modes.sh   # power at the same clocks the netlists were built for
+```
+
 ## Known issues (December 2026)
 
 1. `syn_nangate.tcl` synthesized SR2 (Pow2 off), the last power experiment. It now uses
