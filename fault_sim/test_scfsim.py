@@ -274,6 +274,125 @@ def test_output_bit_faults_and_error_stats():
     assert 0 < summ["within_output_bit_range"] <= 1 and summ["faults_changing_product"] > 0
 
 
+def test_missing_ports_stop_the_run():
+    """Wrong port names must stop the run, not report every fault as harmless."""
+    d = tempfile.mkdtemp(); vp = os.path.join(d, "mult.v")
+    open(vp, "w").write("\n".join(mult_module("BoothMult8bit")) + "\n")
+    try:
+        scfsim.main(["--netlist", vp, "--liberty", lib_file(), "--top", "BoothMult8bit", "--out", d, "--progress", "0"])
+    except SystemExit as e:
+        msg = str(e)
+        assert "no output bus 'R'" in msg and "outputs: P[15:0]" in msg and "--r P" in msg, msg
+    else:
+        raise AssertionError("run with missing output bus did not stop")
+
+
+# ---- a HyReMul-like design: duplicated multiplier (checker), gate-level copy of the RTL Pow2 path, repair mux
+class _G:
+    def __init__(s): s.lines = []; s.wires = set(); s.k = 0
+    def new(s): s.k += 1; n = f"w{s.k}"; s.wires.add(n); return n
+    def g(s, cell, pins, outp="ZN"):
+        o = s.new(); s.lines.append(f"  {cell} u{s.k} ( {', '.join(f'.{p}({n})' for p, n in pins.items())}, .{outp}({o}) );"); return o
+    def AND(s, a, b): return s.g("AND2_X1", {"A1": a, "A2": b})
+    def OR(s, a, b): return s.g("OR2_X1", {"A1": a, "A2": b})
+    def NOT(s, a): return s.g("INV_X1", {"A": a})
+    def XOR(s, a, b): return s.g("XOR2_X1", {"A": a, "B": b}, "Z")
+    def MUX(s, a, b, sel): return s.g("MUX2_X1", {"A": a, "B": b, "S": sel}, "Z")
+
+
+def pow2_module():
+    """Gate-level copy of Pow2Mult in BoothMult8bitSR4.v: sign(B) * 2^floor(log2|B|) * A."""
+    g = _G(); B = [f"B[{i}]" for i in range(8)]; X = [f"A[{i}]" for i in range(8)]
+    xa = [g.XOR(B[i], B[7]) for i in range(7)]; hsc = [B[7]]; ab = []
+    for i in range(7):
+        ab.append(g.XOR(xa[i], hsc[i])); hsc.append(g.AND(xa[i], hsc[i]))
+    nor = lambda a, b: g.NOT(g.OR(a, b))
+    Aa = nor(ab[6], ab[5]); Bb = nor(ab[4], ab[3]); Cc = nor(ab[2], ab[1]); AB = g.AND(Aa, Bb)
+    br2 = g.OR(g.AND(Aa, ab[4]), ab[6]); br1 = g.OR(g.AND(Cc, ab[0]), ab[2]); Z = g.AND(g.AND(Cc, g.NOT(ab[0])), AB)
+    Zero = g.AND(Z, g.NOT(B[7])); m128 = g.NOT(g.AND(Z, B[7])); smi = g.AND(m128, g.OR(br2, g.AND(br1, AB)))
+    s2mi = g.NOT(g.OR(smi, Zero)); add1 = B[7]; g1 = g.OR(Z, ab[6])
+    sh1 = g.OR(g1, g.OR(ab[5], ab[4])); sh0 = g.OR(g1, g.AND(g.OR(ab[3], ab[2]), g.NOT(g.OR(ab[5], ab[4]))))
+    pp = []
+    for j in range(8):
+        t = g.AND(X[j], smi)
+        if j > 0:
+            t = g.OR(t, g.AND(X[j - 1], s2mi))
+        pp.append(g.XOR(t, add1))
+    pp.append(g.XOR(g.OR(g.AND(X[7], smi), g.AND(X[7], s2mi)), add1))
+    xs = pp + [pp[8]]; s = [g.XOR(xs[0], add1)]; c = g.AND(xs[0], add1)
+    for i in range(1, 10):
+        s.append(g.XOR(xs[i], c)); c = g.AND(xs[i], c)
+    ext = s + [s[9]] * 6
+    lvl1 = [g.MUX(ext[i], ext[i - 2] if i >= 2 else "1'b0", sh0) for i in range(16)]
+    out = [g.MUX(lvl1[i], lvl1[i - 4] if i >= 4 else "1'b0", sh1) for i in range(16)]
+    L = ["module POW2 ( A, B, R );", "  input [7:0] A;", "  input [7:0] B;", "  output [15:0] R;",
+         "  wire " + ", ".join(sorted(g.wires)) + ";"] + g.lines
+    return L + [f"  assign R[{i}] = {out[i]};" for i in range(16)] + ["endmodule"]
+
+
+def hyre_design(swap=False):
+    pw = "POW2 Pow2Mult ( .A(B), .B(A), .R(PS) );" if swap else "POW2 Pow2Mult ( .A(A), .B(B), .R(PS) );"
+    v = mult_module("MULT") + pow2_module() + ["module TOP ( A, B, R, error );", "  input [7:0] A;", "  input [7:0] B;",
+         "  output [15:0] R;", "  output error;", "  wire [15:0] P1; wire [15:0] P2; wire [15:0] PS; wire [15:0] d; wire [14:0] o;",
+         "  MULT m1 ( .A(A), .B(B), .P(P1) );", "  MULT m2 ( .A(A), .B(B), .P(P2) );", "  " + pw]
+    v += [f"  XOR2_X1 x{k} ( .A(P1[{k}]), .B(P2[{k}]), .Z(d[{k}]) );" for k in range(16)]
+    v += ["  OR2_X1 o0 ( .A1(d[0]), .A2(d[1]), .ZN(o[0]) );"] + [f"  OR2_X1 o{k} ( .A1(o[{k-1}]), .A2(d[{k+1}]), .ZN(o[{k}]) );" for k in range(1, 15)]
+    v += ["  assign error = o[14];"] + [f"  MUX2_X1 mx{k} ( .A(P1[{k}]), .B(PS[{k}]), .S(error), .Z(R[{k}]) );" for k in range(16)] + ["endmodule"]
+    return "\n".join(v) + "\n"
+
+
+def test_shadow_reference_from_netlist():
+    """Repaired products are recognised against the netlist's own Pow2 output, found automatically;
+    a Pow2 path that differs from floor(B)*A (here: operands swapped) is reported; --shadow none
+    counts repairs as wrong and products equal to Pow2 with E = 0 as silent."""
+    for swap, want in [(False, "floor(B)*A"), (True, "floor(A)*B")]:
+        d = tempfile.mkdtemp(); vp = os.path.join(d, "h.v"); open(vp, "w").write(hyre_design(swap))
+        summ, rows = scfsim.main(["--netlist", vp, "--liberty", lib_file(), "--top", "TOP", "--out", d, "--progress", "0"])
+        assert summ["shadow_reference"] == "netlist Pow2Mult/R"
+        assert summ["shadow_mismatches_vs"][want] == 0
+        m1 = [r for r in rows if r["path"].startswith("m1/")]
+        assert all(r["detected"] and r["fault_secure"] for r in m1)
+        assert sum(r["approx_flagged"] for r in m1) > 0 and sum(r["wrong_flagged"] for r in m1) == 0
+        if not swap:
+            s0, r0 = scfsim.main(["--netlist", vp, "--liberty", lib_file(), "--top", "TOP", "--out", d, "--progress", "0",
+                                  "--shadow", "none"])
+            assert sum(r["approx_flagged"] for r in r0) == 0
+            assert s0["silent_ops"] - summ["silent_ops"] == sum(r["approx_unflagged"] for r in rows)
+
+
+def sr5_design():
+    """hyre_design with the SR5 output check: plain MUX2 cells and error_mux = parity(R) xor
+    (error ? parity(Pow2) : parity(exact))."""
+    g = _G()
+    def tree(bits):
+        x = bits[0]
+        for b in bits[1:]:
+            x = g.XOR(x, b)
+        return x
+    pa = tree([f"P1[{k}]" for k in range(16)]); pb = tree([f"PS[{k}]" for k in range(16)])
+    py = tree([f"R[{k}]" for k in range(16)]); em = g.XOR(py, g.MUX(pa, pb, "error"))
+    v = hyre_design().replace("module TOP ( A, B, R, error );", "module TOP ( A, B, R, error, error_mux );")
+    v = v.replace("  output error;", "  output error;\n  output error_mux;\n  wire " + ", ".join(sorted(g.wires)) + ";", 1)
+    v = v.rstrip().rsplit("endmodule", 1)[0] + "\n".join(g.lines) + f"\n  assign error_mux = {em};\nendmodule\n"
+    return v
+
+
+def test_output_parity_check_on_plain_mux():
+    """SR5: with error alone some multiplexer faults are silent; with --e error,error_mux every
+    multiplexer fault is fault-secure, repairs stay Pow2 products, and the fault-free design never flags."""
+    d = tempfile.mkdtemp(); vp = os.path.join(d, "sr5.v"); open(vp, "w").write(sr5_design())
+    base = ["--netlist", vp, "--liberty", lib_file(), "--top", "TOP", "--out", d, "--progress", "0"]
+    s1, r1 = scfsim.main(base + ["--e", "error"])
+    assert any(not r["fault_secure"] for r in r1 if r["path"].startswith("mx"))
+    s2, r2 = scfsim.main(base + ["--e", "error,error_mux"])
+    assert s2["golden_mismatches"] == 0 and s2["golden_flagged"] == 0
+    mx = [r for r in r2 if r["path"].startswith("mx")]
+    assert mx and all(r["fault_secure"] for r in mx)
+    assert {r["block"] for r in r2 if not r["fault_secure"]} == {"Operand inputs (A, B)"}
+    m1 = [r for r in r2 if r["path"].startswith("m1/")]
+    assert sum(r["approx_flagged"] for r in m1) > 0 and sum(r["wrong_flagged"] for r in m1) == 0
+
+
 if __name__ == "__main__":
     import contextlib, io
     test_liberty_functions(); print("pass test_liberty_functions")
@@ -287,3 +406,10 @@ if __name__ == "__main__":
     with contextlib.redirect_stdout(io.StringIO()):
         test_output_bit_faults_and_error_stats()
     print("pass test_output_bit_faults_and_error_stats")
+    test_missing_ports_stop_the_run(); print("pass test_missing_ports_stop_the_run")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        test_shadow_reference_from_netlist()
+    print("pass test_shadow_reference_from_netlist")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        test_output_parity_check_on_plain_mux()
+    print("pass test_output_parity_check_on_plain_mux")

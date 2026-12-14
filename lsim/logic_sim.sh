@@ -35,6 +35,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -54,6 +55,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -73,6 +75,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -102,6 +105,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}7nm_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -121,6 +125,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}7nm_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -140,6 +145,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}7nm_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -169,6 +175,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -188,6 +195,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -207,6 +215,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -237,6 +246,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -256,6 +266,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -275,6 +286,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -306,6 +318,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -325,6 +338,7 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 
 
@@ -344,5 +358,6 @@ for BENCHMARK in ${BENCHMARKS[*]} ; do
     # design_vision -f ${ROOT_DIR}/../lsim/logic_sim.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr.log 
     pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl | tee ${ROOT_DIR}/log/${TOP_LEVEL}_${LIB_NAME}_pwr_pt.log 
     python ../../lsim/create_report.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK}
+    python3 ../../lsim/hier_power.py -top ${TOP_LEVEL} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode M1
     cd ../../lsim
 done

@@ -457,6 +457,7 @@ class Circuit:
                                    in_pins=ins))
         self.n = len(ids)
         self.name = {v: names.get(r, r) for r, v in ids.items()}
+        self.lookup = lambda x: ids.get(find(x)) if x in nl.parent else None   # any alias -> net id
         self.driver, self.sinks = driver, sinks
         # topological order
         indeg = [0] * len(self.cells)
@@ -503,6 +504,20 @@ def bus(names, base):
     return [bits[i] for i in range(len(bits))]
 
 
+def pow2_variants(a, b, nr):
+    """Candidate shadow products, used to tell which one the netlist's Pow2 path computes."""
+    mask = (1 << nr) - 1
+
+    def p2(x, how):
+        mag = np.abs(x)
+        lo = np.where(mag > 0, np.floor(np.log2(np.maximum(mag, 1))), 0).astype(np.int64)
+        e = {"floor": lo, "ceil": np.where((1 << lo) == mag, lo, lo + 1),
+             "nearest": np.where(mag - (1 << lo) < (1 << (lo + 1)) - mag, lo, lo + 1)}[how]
+        return np.where(x == 0, 0, np.sign(x) * (1 << e))
+    return {"floor(B)*A": (a * p2(b, "floor")) & mask, "floor(A)*B": (b * p2(a, "floor")) & mask,
+            "nearest(B)*A": (a * p2(b, "nearest")) & mask, "ceil(B)*A": (a * p2(b, "ceil")) & mask}
+
+
 def pow2_reference(a, b, nr):
     """HyReMul shadow product: A * sign(B) * 2^floor(log2|B|) (0 for B = 0), as in the RTL testbench."""
     mag = np.abs(b)
@@ -521,7 +536,24 @@ def run(args):
     A = bus(pis, args.a)
     B = bus(pis, args.b)
     R = bus(pos, args.r)
-    E = bus(pos, args.e) if args.e else []
+    e_names = [x.strip() for x in args.e.split(",") if x.strip()]      # several flags: E = their OR
+    E = [n for x in e_names for n in bus(pos, x)]
+    e_missing = [x for x in e_names if not bus(pos, x)]
+
+    def ports(names):
+        groups = defaultdict(list)
+        for n in names:
+            m = re.fullmatch(r"(.+)\[(\d+)\]", n)
+            groups[m.group(1) if m else n].append(int(m.group(2)) if m else 0)
+        return ", ".join(f"{k}[{max(v)}:0]" if len(v) > 1 else k for k, v in groups.items())
+
+    missing = [f"input bus '{args.a}' (--a)" for _ in [0] if not A] + [f"input bus '{args.b}' (--b)" for _ in [0] if not B] \
+        + [f"output bus '{args.r}' (--r)" for _ in [0] if not R] + [f"output '{x}' (--e)" for x in e_missing]
+    if missing:
+        hint = " For the unprotected BoothMult8bit use: --r P --e \"\" --shadow none." if args.r == "R" and not R else ""
+        raise SystemExit(f"[scfsim] {top}: no {', no '.join(missing)}. Inputs: {ports(pis)}; outputs: {ports(pos)}.{hint}")
+    if not E and args.shadow == "pow2":
+        raise SystemExit("[scfsim] --shadow pow2 needs an error output; use --shadow none for a design without one")
     na, nb, nr = len(A), len(B), len(R)
     nops = 1 << (na + nb)
     words = -(-nops // 64)
@@ -553,7 +585,17 @@ def run(args):
         for o, val in zip(c["outs"], outs):
             gold[o] = val
     r_ids = [C.po[x] for x in R]
-    e_id = C.po[E[0]] if E else None
+    e_ids = [C.po[x] for x in E]
+    e_id = e_ids[0] if e_ids else None
+    if len(e_ids) > 1:                                       # OR of the flags as one plane per op
+        def flag_of(get):
+            v = ZERO_HOLDER.copy()
+            for n in e_ids:
+                v |= get(n)
+            return v
+    else:
+        def flag_of(get):
+            return get(e_id) if e_id is not None else ZERO_HOLDER
     weights = None
     if args.trace:                                           # operand distribution of DNN workloads
         hist = np.zeros(nops)
@@ -573,18 +615,41 @@ def run(args):
     exact = (a_s * b_s) & ((1 << nr) - 1)
     r_gold = to_int([gold[n] for n in r_ids])
     mism = int((r_gold != exact).sum())
-    e_gold = popcount(gold[e_id] & valid) if e_id is not None else 0
+    e_gold = popcount(flag_of(lambda n: gold[n]) & valid)
     print(f"[scfsim] {len(C.cells)} cells, {C.n} nets, {nops} operations; fault-free: "
           f"{mism} products differ from A*B, E=1 in {e_gold} operations", flush=True)
     if mism or e_gold:
         print("[scfsim] WARNING: the fault-free circuit is not an exact multiplier with E=0; "
               "check --a/--b/--r/--e and --tie", file=sys.stderr)
+    p_planes, shadow_info = None, {}
     if args.shadow == "pow2":
-        pref = pow2_reference(a_s, b_s, nr)
+        sb_ids, sb_name = None, None
+        for cand in ([args.shadow_bus] if args.shadow_bus else ["MuxSelfRepair/B", "Pow2Mult/R"]):
+            ids_ = [C.lookup(f"{cand}[{i}]") for i in range(nr)]
+            if all(x is not None for x in ids_):
+                sb_ids, sb_name = ids_, cand
+                break
+        variants = pow2_variants(a_s, b_s, nr)
+        if sb_ids is not None:                    # the design's own fault-free shadow product
+            pref = to_int([gold[n] for n in sb_ids])
+            shadow_info = {"shadow_reference": f"netlist {sb_name}",
+                           "shadow_mismatches_vs": {k: int((v != pref).sum()) for k, v in variants.items()}}
+            if shadow_info["shadow_mismatches_vs"]["floor(B)*A"]:
+                bad = np.nonzero(variants["floor(B)*A"] != pref)[0][:5]
+                shadow_info["shadow_examples"] = [dict(A=int(a_s[i]), B=int(b_s[i]), netlist=int(pref[i]),
+                                                       floor_B_times_A=int(variants["floor(B)*A"][i])) for i in bad]
+                print("[scfsim] WARNING: the netlist's shadow product differs from sign(B)*2^floor(log2|B|)*A "
+                      f"in {shadow_info['shadow_mismatches_vs']['floor(B)*A']} pairs; see summary.json", file=sys.stderr)
+        else:
+            if args.shadow_bus:
+                raise SystemExit(f"[scfsim] shadow bus {args.shadow_bus}[0..{nr - 1}] not found in the netlist")
+            pref = variants["floor(B)*A"]
+            shadow_info = {"shadow_reference": "formula sign(B)*2^floor(log2|B|)*A (shadow bus not found; "
+                                               "pass --shadow-bus <instance>/<port>)"}
+            print("[scfsim] WARNING: shadow output not found in the netlist; using the floor(B)*A formula",
+                  file=sys.stderr)
         p_planes = [plane(np.concatenate([(pref >> i) & 1, np.zeros(words * 64 - nops, np.int64)]))
                     for i in range(nr)]
-    else:
-        p_planes = None
 
     # fault list
     faults = []
@@ -654,7 +719,7 @@ def run(args):
                 elif o in fv:
                     del fv[o]
         rf = [fv.get(n, gold[n]) for n in r_ids]
-        ef = fv.get(e_id, gold[e_id]) if e_id is not None else ZERO_HOLDER
+        ef = flag_of(lambda n: fv.get(n, gold[n]))
         diff_r = ZERO_HOLDER.copy()
         for x, y in zip(rf, (gold[n] for n in r_ids)):
             diff_r |= x ^ y
@@ -733,7 +798,7 @@ def run(args):
                    faults=len(faults), fault_universe=args.faults, golden_mismatches=mism, golden_flagged=e_gold,
                    detected=sum(r["detected"] for r in rows), fault_secure=sum(r["fault_secure"] for r in rows),
                    no_effect=sum(r["no_effect"] for r in rows), silent_ops=sum(r["silent"] for r in rows),
-                   seconds=round(time.time() - t0, 1))
+                   seconds=round(time.time() - t0, 1), **shadow_info)
     act = [r for r in rows if r["corrupt_share"] > 0]
     if act:   # where the faults that change the product sit relative to the output-bit stuck-at model
         share = np.array([r["corrupt_share"] for r in act])
@@ -759,7 +824,8 @@ def run(args):
 DEFAULT_BLOCKS = [
     (r"^\(inputs\)$", "Operand inputs (A, B)"),
     (r"Pow2Mult", "Pow2 path"),
-    (r"MuxSelfRepair|MuxAppxRepair", "Repair mux"),
+    (r"MuxSelfRepair|MuxAppxRepair|MuxPlain", "Repair mux"),
+    (r"MuxParityCheck", "Output parity check"),
     (r"TRC", "Two-rail checker"),
     (r"ENC1|BoothEncoderCelln", "Duplicated encoder"),
     (r"ENC0|BoothEncoder", "Booth encoder"),
@@ -781,9 +847,12 @@ def main(argv=None):
     ap.add_argument("--a", default="A", help="multiplicand input bus")
     ap.add_argument("--b", default="B", help="Booth-encoded input bus")
     ap.add_argument("--r", default="R", help="product output bus (use P for BoothMult8bit)")
-    ap.add_argument("--e", default="error", help="error output ('' if none)")
+    ap.add_argument("--e", default="error", help="error output ('' if none); several, comma-separated, "
+                    "are OR-ed into one flag, e.g. error,error_mux for SR5")
     ap.add_argument("--tie", action="append", default=[], help="constant input, e.g. rst_n=1 (repeatable)")
     ap.add_argument("--shadow", choices=("pow2", "none"), default="pow2", help="reference for repaired products")
+    ap.add_argument("--shadow-bus", help="hierarchical name of the fault-free shadow product, e.g. MuxSelfRepair/B "
+                                         "(default: tried automatically, else the floor(B)*A formula)")
     ap.add_argument("--faults", choices=("stem", "pin"), default="pin", help="fault universe (see docstring)")
     ap.add_argument("--blocks", help="JSON list of [regex, block] rules for instance paths")
     ap.add_argument("--tables", type=int, default=0, help="save 256x256 output tables of N random faults")

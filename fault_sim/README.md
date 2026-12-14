@@ -20,6 +20,19 @@ python3 scfsim.py --netlist ../syn/out/BoothMult8bit_NangateOpenCellLibrary.v --
     --top BoothMult8bit --r P --e "" --shadow none --out out/mult8_45nm --tables 256
 ```
 
+`run_nodes.sh` runs SR5 on the DC netlist of every node (it needs each library's `.lib` text).
+
+For SR5 (`BoothMult8bitSR5.v`) pass both flags, `--e error,error_mux` (a bus is taken whole): a product counts as flagged
+when either is 1, so a multiplexer fault caught by `error_mux` is `wrong_flagged` (detected, not
+repaired) instead of silent.
+
+For HyReMul keep the default `--shadow pow2`: the repair reference is then the netlist's own
+fault-free Pow2 product (found as `MuxSelfRepair/B` or `Pow2Mult/R`, or named with `--shadow-bus`),
+and `summary.json` reports in `shadow_mismatches_vs` which function it computes (0 next to
+`floor(B)*A` means it matches the DNN model). `--shadow none` is only for designs without a shadow
+path: on HyReMul it counts every repaired product as `wrong_flagged` and every Pow2 product with
+E = 0 as silent.
+
 Use the `.lib` text file (not the `.db`) of the library the netlist was mapped to; any of the
 NLDM/CCS/ECSM variants works since only pin directions and functions are read. Inputs other than
 A and B (clk, rst_n) can be tied with `--tie rst_n=1`. The tool stops on sequential cells, so run
