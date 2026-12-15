@@ -5,8 +5,10 @@
 # scfsim needs the Liberty text (.lib) of the library the netlist was mapped to (several files for
 # ASAP7). CNFET 5 nm ships only a .db; write a .lib once with Library Compiler:
 #   lc_shell> read_db X.db ; write_lib -format lib -output X.lib <library name>
+# scfsim reads only the cell functions, which are the same in every ASAP7 view: it uses the NLDM text
+# (about 50 MB instead of 630 MB for ccsa) whatever view the netlist was synthesized with.
 LIBS=(
-  "asap7sc7p5t_RVT_TT|../syn/techlib/ASAP7/lib/asap7sc7p5t_*_RVT_TT_*.lib"
+  "asap7sc7p5t_RVT_TT|../syn/techlib/ASAP7/lib/asap7sc7p5t_*_RVT_TT_nldm_*.lib"
   "sg13g2_stdcell_typ_1p20V_25C|../syn/techlib/130nm/lib/sg13g2_stdcell_typ_1p20V_25C.lib"
   "NangateOpenCellLibrary|../syn/techlib/NanGate_45nm_OCL_v2010_12/pdk_v1.3_v2010_12/NangateOpenCellLibrary_PDKv1_3_v2010_12/Front_End/Liberty/CCS/NangateOpenCellLibrary_typical_ccs.lib"
   "NanGate_15nm_OCL|../syn/techlib/NanGate_15nm_OCL_v0.1_2014_06_Apache.A/front_end/timing_power_noise/CCS/NanGate_15nm_OCL_typical_conditional_ccs.lib"

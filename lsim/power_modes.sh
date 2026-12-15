@@ -13,6 +13,7 @@
 #   PIPE, LW    the BoothMult8bitSRC parameters used at synthesis (SRC_COMMON in run_syn.sh) [1, 1]
 #   CLK_<node>  clock period in ps, e.g. CLK_15=360 [400 at asap7/15/7/5 nm, 6670 at 45/130 nm]
 #   SYN_OUT     folder of the netlists under syn/ [out]; out_clk for the constrained synthesis
+#   ASAP7_MODEL Liberty view of ASAP7 for PrimeTime [ccsa]; the same as at synthesis
 #
 # Runs:
 #   Mult8, TMR, SR  the unprotected, TMR and HyReMul (SR5, mode M1 without controller) multipliers
@@ -53,7 +54,8 @@ node_cfg() {
     case $1 in
         asap7) LIB_PATH="syn/techlib/ASAP7/db"
                LIB_NAME="asap7sc7p5t_RVT_TT"
-               LIB_FILE="$(cd ../syn/techlib/ASAP7/db 2>/dev/null && ls asap7sc7p5t_*_RVT_TT_*.db 2>/dev/null | tr '\n' ' ')"
+               LIB_FILE="$(cd ../syn/techlib/ASAP7/db 2>/dev/null && ls asap7sc7p5t_*_RVT_TT_${ASAP7_MODEL:-ccsa}_*.db 2>/dev/null | tr '\n' ' ')"
+               [ "$(wc -w <<< "$LIB_FILE")" -eq 5 ] || { echo "asap7: need the 5 ${ASAP7_MODEL:-ccsa} .db files" >&2; return 1; }
                LIB_VERILOG="$(cd .. && ls syn/techlib/ASAP7/verilog/asap7sc7p5t_*_RVT_TT_*.v 2>/dev/null | tr '\n' ' ')"
                MAX_PATH_DELAY=${CLK_asap7:-400} ;;
         5)     LIB_PATH="syn/techlib/CNFET-OCL/CNFET5/LIB/CCS"; LIB_NAME="CORE_TypTyp_0p4_25_5nm"

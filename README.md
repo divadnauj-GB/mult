@@ -71,7 +71,7 @@ SR5C (`lsim/power_hier.csv`) instead of differences between SR2, SR3 and SR4.
 
 | flow | entry point | paper |
 |---|---|---|
-| synthesis at ASAP7 (7 nm FinFET, 0.7 V; set up as in `syn/techlib/ASAP7/README.md`), 130 (IHP SG13G2, 1.2 V), 45 (NanGate45), 15 (NanGate15), 7 and 5 nm (CNFET open cell libraries, 0.4 V); `NODES`, `SRC_MODES`, `SRC_COMMON` select what runs | `syn/bin/run_syn.sh` -> `syn_nangate.tcl` | Table PPA (area, cells), area breakdown (`*_area_hier.txt`) |
+| synthesis at ASAP7 (7 nm FinFET, 0.7 V; set up as in `syn/techlib/ASAP7/README.md`), 130 (IHP SG13G2, 1.2 V), 45 (NanGate45), 15 (NanGate15), 7 and 5 nm (CNFET open cell libraries, 0.4 V), with the CCS Liberty views at every node but 130 nm (IHP ships NLDM only; ASAP7 view set by `ASAP7_MODEL`, default `ccsa`); `NODES`, `SRC_MODES`, `SRC_COMMON` select what runs | `syn/bin/run_syn.sh` -> `syn_nangate.tcl` | Table PPA (area, cells), area breakdown (`*_area_hier.txt`) |
 | gate-level simulation with SDF of 65,536 operand pairs sampled from each DNN's multiplications (`sources/benchmarks/Trace_mul_operations_*.txt`), PrimeTime PX time-based power, for Mult8, TMR, SR5 and SR5C in each mode (before and after the switch) | `lsim/power_modes.sh` -> `pt_pow_sim_vcd.tcl`, `create_report.py` (totals) and `hier_power.py` (per block, `lsim/power_hier.csv`); `logic_sim.sh` is the older per-node script | Table PPA (power), power of the operating modes (Eq. 9) |
 | stuck-at fault coverage | `fault_sim/scfsim.py` (see its README); every node: `fault_sim/run_nodes.sh` | coverage table, gate-level tables for the DNN campaigns |
 

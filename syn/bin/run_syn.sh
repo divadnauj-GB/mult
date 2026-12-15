@@ -9,6 +9,8 @@
 #              [unset: no constraint]
 #   CLK_SCALE  factor on the reference clock, e.g. 0.8 to ask for a 20% shorter period [1.0]
 #   SYN_OUT    output folder under syn/ [out without constraint, out_clk with one]
+#   ASAP7_MODEL Liberty view of ASAP7 [ccsa = CCS timing + power + noise, like the CCS files of the other
+#              nodes; ccs, ccsn or nldm]; give each view its own SYN_OUT to compare them
 # Examples (from syn/bin):
 #   ./run_syn.sh                                              # area-driven, as before, into syn/out
 #   CLOCKS=../../lsim/clocks.env ./run_syn.sh                 # constrained at the reference clocks, into syn/out_clk
@@ -64,11 +66,15 @@ node_cfg() {
              export LIBNAME="CORE_TypTyp_0p4_25_5nm"
              export LIBFILE="CNFET5_ccs_calibred_TT.db" ;;
         asap7)
-             # ASAP7 7.5-track, RVT, typical corner: five libraries (AO, INVBUF, OA, SEQ, SIMPLE),
-             # see syn/techlib/ASAP7/README.md for download and .db conversion
+             # ASAP7 7.5-track, RVT, typical corner: five libraries (AO, INVBUF, OA, SEQ, SIMPLE) in the
+             # view ASAP7_MODEL; see syn/techlib/ASAP7/README.md for download and .db conversion
              export LIBPATH="syn/techlib/ASAP7/db"
              export LIBNAME="asap7sc7p5t_RVT_TT"
-             export LIBFILE="$(cd ../techlib/ASAP7/db 2>/dev/null && ls asap7sc7p5t_*_RVT_TT_*.db 2>/dev/null | tr '\n' ' ')" ;;
+             export LIBFILE="$(cd ../techlib/ASAP7/db 2>/dev/null && ls asap7sc7p5t_*_RVT_TT_${ASAP7_MODEL:-ccsa}_*.db 2>/dev/null | tr '\n' ' ')"
+             n=$(wc -w <<< "$LIBFILE")
+             if [ "$n" -ne 5 ]; then
+                 echo "asap7: $n of 5 ${ASAP7_MODEL:-ccsa} .db files in syn/techlib/ASAP7/db"; LIBFILE=""
+             else echo "asap7: ${ASAP7_MODEL:-ccsa} view"; fi ;;
         *)   echo "unknown node $1"; return 1 ;;
     esac
 }
