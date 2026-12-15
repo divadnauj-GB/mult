@@ -1,6 +1,7 @@
 #!/bin/bash
 # Synthesis of every design at every node (Design Compiler). Run from syn/bin; netlists and reports in syn/out.
-#   NODES      nodes to run [asap7 130 45 15 7 5]; asap7 is skipped until its .db files exist
+#   NODES      nodes to run [130 45 asap7 5]; 15 (NanGate15) and 7 (CNFET 7 nm) are still defined but
+#              left out of the paper; asap7 is skipped until its .db files exist
 #   SRC_MODES  modes of BoothMult8bitSRC, one netlist each [1 2 3]
 #   SRC_COMMON other BoothMult8bitSRC parameters ["PIPE=1,LW=1"]
 #   CLOCKS     file with the reference clock of each node in ps (export CLK_<node>=<ps>), e.g.
@@ -21,7 +22,7 @@
 # power-gating controller, for the power of the operating modes).
 ROOT_DIR=..
 export SR_RTL=BoothMult8bitSR5.v
-NODES=(${NODES:-asap7 130 45 15 7 5})
+NODES=(${NODES:-130 45 asap7 5})
 SRC_MODES=(${SRC_MODES:-1 2 3})
 SRC_COMMON=${SRC_COMMON:-"PIPE=1,LW=1"}
 CLK_SCALE=${CLK_SCALE:-1.0}

@@ -16,6 +16,9 @@ import math
 import os
 import re
 
+# nodes of the paper; NODES="..." in the environment selects others (15 and 7 are still defined)
+PAPER_NODES = ["130", "45", "asap7", "5"]
+
 NODES = {   # node: (library tag in the file names, ps per library time unit)
     "asap7": ("asap7sc7p5t_RVT_TT", 1),
     "130": ("sg13g2_stdcell_typ_1p20V_25C", 1000),
@@ -52,7 +55,7 @@ def main():
         units[n] = float(f)
     lines, header = [], ["node"] + [d.replace("BoothMult8bit", "") or "Mult8" for d in DESIGNS] + ["clock_ps", "MHz"]
     print(("{:>9}" * len(header)).format(*header))
-    for node, (lib, _) in NODES.items():
+    for node, (lib, _) in ((n, NODES[n]) for n in os.environ.get("NODES", " ".join(PAPER_NODES)).split()):
         ps = {d: arrival(os.path.join(a.out_dir, f"{d}_{lib}_timing.txt")) for d in DESIGNS}
         ps = {d: (v * units[node] if v is not None else None) for d, v in ps.items()}
         hy = [ps[d] for d in CLOCK_FROM if ps[d] is not None]

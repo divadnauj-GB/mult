@@ -7,7 +7,7 @@
 # Run from lsim/ after syn/bin/run_syn.sh; set the clocks first with
 #   python3 clock_periods.py && source clocks.env
 # Run from lsim/ after syn/bin/run_syn.sh. Settings (environment variables, defaults in brackets):
-#   NODES       [asap7 130 45 15 7 5]; a node is skipped when its netlists are missing
+#   NODES       [130 45 asap7 5] (15 and 7 still defined); a node is skipped when its netlists are missing
 #   BENCHMARKS  [LeNet5 mobilenetv2 resnet18 ResNet50 vgg16 vit]
 #   RUNS        [Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post]
 #   PIPE, LW    the BoothMult8bitSRC parameters used at synthesis (SRC_COMMON in run_syn.sh) [1, 1]
@@ -29,7 +29,7 @@ ROOT_DIR=..
 export SYN_OUT=${SYN_OUT:-out}
 PIPE=${PIPE:-1}
 LW=${LW:-1}
-NODES=(${NODES:-asap7 130 45 15 7 5})
+NODES=(${NODES:-130 45 asap7 5})
 BENCHMARKS=(${BENCHMARKS:-LeNet5 mobilenetv2 resnet18 ResNet50 vgg16 vit})
 RUNS=(${RUNS:-Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post})
 DUMP_POST=$((LW + 8))
