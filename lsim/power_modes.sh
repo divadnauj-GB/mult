@@ -11,7 +11,9 @@
 #   BENCHMARKS  [LeNet5 mobilenetv2 resnet18 ResNet50 vgg16 vit]
 #   RUNS        [Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post]
 #   PIPE, LW    the BoothMult8bitSRC parameters used at synthesis (SRC_COMMON in run_syn.sh) [1, 1]
-#   CLK_<node>  clock period in ps, e.g. CLK_15=360 [400 at asap7/15/7/5 nm, 6670 at 45/130 nm]
+#   CLK_<node>  clock period in ps for area-driven netlists (SYN_OUT=out), e.g. CLK_45=3050
+#               [400 at asap7/15/7/5 nm, 6670 at 45/130 nm]; netlists synthesized with a clock
+#               (SYN_OUT=out_clk*) are simulated at the period in their own .sdc
 #   SYN_OUT     folder of the netlists under syn/ [out]; out_clk for the constrained synthesis
 #   ASAP7_MODEL Liberty view of ASAP7 for PrimeTime [ccsa]; the same as at synthesis
 #   CHECK=1     only check tools, clocks and input files, run nothing
@@ -83,6 +85,20 @@ node_cfg() {
 }
 
 LOG=../syn/log
+# node_cfg plus the clock: when the netlists were synthesized with a clock (SYN_OUT=out_clk*), simulate
+# at that period, so power and synthesis use the same clock; CLK_<node> only for area-driven netlists
+node_setup() {
+    node_cfg "$1" || return 1
+    local unit=1 sdc=../syn/${SYN_OUT}/BoothMult8bitSR_${LIB_NAME}.sdc p
+    case $1 in 130|45) unit=1000 ;; esac
+    [ -f "$sdc" ] || return 0
+    p=$(awk -v u=$unit '/create_clock/ {for (i = 1; i <= NF; i++) if ($i == "-period") {printf "%d", $(i+1) * u + 0.5; exit}}' "$sdc")
+    if [ -n "$p" ] && [ "$p" != "$MAX_PATH_DELAY" ]; then
+        [ -n "$NOTE_CLK" ] && echo "  node $1: CLK_$1=${MAX_PATH_DELAY} ps differs from the ${p} ps of the netlists; using ${p} ps"
+        MAX_PATH_DELAY=$p
+    fi
+    return 0
+}
 mkdir -p $LOG ../syn/run
 need() { [ -e "$1" ] || { echo "    missing: $1"; MISSING=1; }; }
 fail() {   # message, log file
@@ -94,9 +110,9 @@ fail() {   # message, log file
 MISSING=0
 for t in vcs pt_shell python3; do command -v $t >/dev/null || { echo "not in PATH: $t"; MISSING=1; }; done
 for NODE in "${NODES[@]}"; do
-    node_cfg "$NODE" || { MISSING=1; continue; }
+    NOTE_CLK=1 node_setup "$NODE" || { MISSING=1; continue; }
     v=CLK_${NODE}
-    echo "node ${NODE}: clock ${MAX_PATH_DELAY} ps$([ -z "${!v}" ] && echo " (default: CLK_${NODE} not set, source clocks.env)"), netlists in syn/${SYN_OUT}"
+    echo "node ${NODE}: clock ${MAX_PATH_DELAY} ps$([ -z "${!v}" ] && [ ! -f ../syn/${SYN_OUT}/BoothMult8bitSR_${LIB_NAME}.sdc ] && echo " (default: CLK_${NODE} not set, source clocks.env)"), netlists in syn/${SYN_OUT}"
     for f in $LIB_FILE; do need "../${LIB_PATH}/$f"; done
     for f in $LIB_VERILOG; do need "../$f"; done
     for RUN in "${RUNS[@]}"; do
@@ -113,7 +129,7 @@ echo "check passed"
 # ---- runs
 FAILED=(); DONE=()
 for NODE in "${NODES[@]}"; do
-    node_cfg "$NODE" || continue
+    node_setup "$NODE" || continue
     VFLAGS=""
     for v in $LIB_VERILOG; do VFLAGS="$VFLAGS -v ${ROOT_DIR}/$v"; done
     for RUN in "${RUNS[@]}"; do
