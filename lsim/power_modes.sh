@@ -14,6 +14,11 @@
 #   CLK_<node>  clock period in ps, e.g. CLK_15=360 [400 at asap7/15/7/5 nm, 6670 at 45/130 nm]
 #   SYN_OUT     folder of the netlists under syn/ [out]; out_clk for the constrained synthesis
 #   ASAP7_MODEL Liberty view of ASAP7 for PrimeTime [ccsa]; the same as at synthesis
+#   CHECK=1     only check tools, clocks and input files, run nothing
+#
+# Outputs: lsim/<bench>_power_report.csv (totals), lsim/power_hier.csv (per block), and in syn/log per run
+# <design>_<lib>_<bench>_<run>_{vcs,sim,pwr_pt}.log, _power3.rpt and _power_hier.rpt. A failed step prints
+# its log's last lines and the run is listed as FAILED at the end; the other runs go on.
 #
 # Runs:
 #   Mult8, TMR, SR  the unprotected, TMR and HyReMul (SR5, mode M1 without controller) multipliers
@@ -26,6 +31,7 @@
 # the blocks of power_hier.csv (ExactDP, Pow2Mult, MuxSel, GroupCheck, Ctrl, clamps, ZeroGate), not the total.
 
 ROOT_DIR=..
+set -o pipefail
 export SYN_OUT=${SYN_OUT:-out}
 PIPE=${PIPE:-1}
 LW=${LW:-1}
@@ -76,6 +82,36 @@ node_cfg() {
     esac
 }
 
+LOG=../syn/log
+mkdir -p $LOG ../syn/run
+need() { [ -e "$1" ] || { echo "    missing: $1"; MISSING=1; }; }
+fail() {   # message, log file
+    echo "FAILED: $1 (log: $2)"; [ -f "$2" ] && tail -n 15 "$2" | sed 's/^/    | /'
+    FAILED+=("$1")
+}
+
+# ---- check: tools, clocks and the input files of every run, before anything starts
+MISSING=0
+for t in vcs pt_shell python3; do command -v $t >/dev/null || { echo "not in PATH: $t"; MISSING=1; }; done
+for NODE in "${NODES[@]}"; do
+    node_cfg "$NODE" || { MISSING=1; continue; }
+    v=CLK_${NODE}
+    echo "node ${NODE}: clock ${MAX_PATH_DELAY} ps$([ -z "${!v}" ] && echo " (default: CLK_${NODE} not set, source clocks.env)"), netlists in syn/${SYN_OUT}"
+    for f in $LIB_FILE; do need "../${LIB_PATH}/$f"; done
+    for f in $LIB_VERILOG; do need "../$f"; done
+    for RUN in "${RUNS[@]}"; do
+        IFS='|' read -r TOP TAG MODE ARGS <<< "$(run_cfg "$RUN")" || { MISSING=1; continue; }
+        for ext in .v .sdf .sdc .spef.gz; do need "../syn/${SYN_OUT}/${TOP}${TAG}_${LIB_NAME}${ext}"; done
+        need "../sources/tb_${TOP}_bench.v"
+    done
+done
+for BENCHMARK in "${BENCHMARKS[@]}"; do need "../sources/benchmarks/Trace_mul_operations_${BENCHMARK}.txt"; done
+if [ "$MISSING" = 1 ]; then echo "check failed: fix the items above"; exit 1; fi
+echo "check passed"
+[ "${CHECK:-0}" = 1 ] && exit 0
+
+# ---- runs
+FAILED=(); DONE=()
 for NODE in "${NODES[@]}"; do
     node_cfg "$NODE" || continue
     VFLAGS=""
@@ -84,25 +120,49 @@ for NODE in "${NODES[@]}"; do
         IFS='|' read -r TOP TAG MODE ARGS <<< "$(run_cfg "$RUN")" || continue
         OUT=${TOP}${TAG}
         NETLIST=../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.v
-        [ -f "$NETLIST" ] || { echo "skip ${RUN} at ${NODE}: no ${NETLIST}"; continue; }
         PV="-pvalue+tb_${TOP}.MAX_PATH_DELAY=${MAX_PATH_DELAY}"
         [ "$TOP" = "BoothMult8bitSRC" ] && PV="$PV -pvalue+tb_${TOP}.MODE=${MODE} -pvalue+tb_${TOP}.PIPE=${PIPE}"
         rm -rf csrc simv.daidir simv ucli.key
-        vcs -timescale=1ps/1ps ../sources/tb_${TOP}_bench.v $PV ${NETLIST} $VFLAGS \
-            -sdf max:tb_${TOP}.dut:../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.sdf -debug_all -full64 || exit 1
+        echo "== ${NODE} ${RUN}: compile (VCS)"
+        VLOG=$LOG/${OUT}_${LIB_NAME}_${RUN}_vcs.log
+        if ! vcs -timescale=1ps/1ps ../sources/tb_${TOP}_bench.v $PV ${NETLIST} $VFLAGS \
+                -sdf max:tb_${TOP}.dut:../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.sdf -debug_all -full64 > $VLOG 2>&1 \
+                || [ ! -x simv ]; then
+            fail "${NODE} ${RUN} VCS" $VLOG; continue
+        fi
         for BENCHMARK in "${BENCHMARKS[@]}"; do
+            ID=${OUT}_${LIB_NAME}_${BENCHMARK}_${RUN}
+            echo "== ${NODE} ${RUN} ${BENCHMARK}: simulate"
             cp ../sources/benchmarks/Trace_mul_operations_${BENCHMARK}.txt benchmark_data.txt
             rm -f tb_${TOP}.vcd
-            ./simv $ARGS | tee ../syn/log/${OUT}_${LIB_NAME}_${BENCHMARK}_${RUN}_sim.log
+            ./simv $ARGS > $LOG/${ID}_sim.log 2>&1
+            grep -E "mismatches|Test passed|^Error" $LOG/${ID}_sim.log | tail -n 2 | sed 's/^/   /'
+            if [ ! -s tb_${TOP}.vcd ]; then fail "${NODE} ${RUN} ${BENCHMARK} simulation (no VCD)" $LOG/${ID}_sim.log; continue; fi
+            echo "== ${NODE} ${RUN} ${BENCHMARK}: power (PrimeTime)"
+            rm -f $LOG/${OUT}_${LIB_NAME}_power3.rpt $LOG/${OUT}_${LIB_NAME}_power_hier.rpt
             (
                 rm -f ../syn/run/*.*
                 cd ../syn/run || exit 1
                 export LIBPATH=${LIB_PATH} LIBNAME=${LIB_NAME} LIBFILE="${LIB_FILE}" TOPLEVEL=${TOP} DESIGN_TAG=${TAG}
-                pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl > ${ROOT_DIR}/log/${OUT}_${LIB_NAME}_${BENCHMARK}_${RUN}_pwr_pt.log
-                cp ${ROOT_DIR}/log/${OUT}_${LIB_NAME}_power_hier.rpt ${ROOT_DIR}/log/${OUT}_${LIB_NAME}_${BENCHMARK}_${RUN}_power_hier.rpt
-                python3 ../../lsim/create_report.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK}
-                python3 ../../lsim/hier_power.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode ${RUN}
+                pt_shell -f ${ROOT_DIR}/../lsim/pt_pow_sim_vcd.tcl > ${ROOT_DIR}/log/${ID}_pwr_pt.log 2>&1
             )
+            if [ ! -s $LOG/${OUT}_${LIB_NAME}_power3.rpt ] || [ ! -s $LOG/${OUT}_${LIB_NAME}_power_hier.rpt ]; then
+                fail "${NODE} ${RUN} ${BENCHMARK} PrimeTime (no power report)" $LOG/${ID}_pwr_pt.log; continue
+            fi
+            cp $LOG/${OUT}_${LIB_NAME}_power3.rpt $LOG/${ID}_power3.rpt
+            cp $LOG/${OUT}_${LIB_NAME}_power_hier.rpt $LOG/${ID}_power_hier.rpt
+            if ! ( cd ../syn/run && python3 ../../lsim/create_report.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK} \
+                   && python3 ../../lsim/hier_power.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode ${RUN} ) \
+                   > $LOG/${ID}_report.log 2>&1; then
+                fail "${NODE} ${RUN} ${BENCHMARK} report scripts" $LOG/${ID}_report.log; continue
+            fi
+            DONE+=("${NODE} ${RUN} ${BENCHMARK}")
         done
     done
 done
+
+echo
+echo "done: ${#DONE[@]}, failed: ${#FAILED[@]}"
+for f in "${FAILED[@]}"; do echo "  FAILED $f"; done
+echo "outputs: lsim/<bench>_power_report.csv, lsim/power_hier.csv, syn/log/*_power3.rpt and *_power_hier.rpt"
+[ ${#FAILED[@]} -eq 0 ]
