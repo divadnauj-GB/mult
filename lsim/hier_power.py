@@ -4,7 +4,7 @@
 Run from syn/run like create_report.py:
     python ../../lsim/hier_power.py -top BoothMult8bitSRC -tech NanGate_15nm_OCL -bench resnet18 -mode M2post
 
-Appends to lsim/power_hier.csv (created with a header if missing):
+Writes lsim/power_hier.csv (a rerun replaces the rows of the same bench, tech, top and mode):
     bench, tech, top, mode, instance, level, internal, switching, leakage, total, unit
 `level` is the indentation depth (0 = top). Blocks of the power model (Eq. 9 of the paper):
     P_E  ExactDP          exact domain: datapath, duplicated encoder, two-rail checker, parity prediction
@@ -97,14 +97,19 @@ def main():
     check_total(rows, rpt)
     if not rows:
         raise SystemExit(f"[hier_power] no rows parsed from {rpt}")
-    new = not os.path.exists(a.out)
-    with open(a.out, "a", newline="") as f:
+    header = ["bench", "tech", "top", "mode", "instance", "design", "level", "internal", "switching", "leakage", "total", "unit"]
+    key = [a.bench, a.tech, a.top, a.mode]
+    keep = []
+    if os.path.exists(a.out):                      # a rerun replaces the rows of the same bench, tech, top and mode
+        with open(a.out, newline="") as f:
+            keep = [r for r in list(csv.reader(f))[1:] if r[:4] != key]
+    with open(a.out, "w", newline="") as f:
         w = csv.writer(f)
-        if new:
-            w.writerow(["bench", "tech", "top", "mode", "instance", "design", "level", "internal", "switching", "leakage", "total", "unit"])
+        w.writerow(header)
+        w.writerows(keep)
         for r in rows:
-            w.writerow([a.bench, a.tech, a.top, a.mode, r["instance"], r["design"], r["level"],
-                        r["internal"], r["switching"], r["leakage"], r["total"], unit])
+            w.writerow(key + [r["instance"], r["design"], r["level"],
+                              r["internal"], r["switching"], r["leakage"], r["total"], unit])
     print(f"[hier_power] {len(rows)} rows from {rpt} -> {a.out}")
 
 

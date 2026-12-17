@@ -18,6 +18,9 @@
 #   ASAP7_MODEL Liberty view of ASAP7 for PrimeTime [ccsa]; the same as at synthesis
 #   CHECK=1     only check tools, clocks and input files, run nothing
 #
+# VCS compiles with +define+TETRAMAX: without it, the NanGate 45 nm cell models drive their own reset pins
+# (ng_xbuf), the reset conflicts with rst_n and the flip-flops are never reset; the controller's sticky
+# flip-flop then stays X. A run whose simulation ends with X, mismatches or a fault that did not register fails.
 # Outputs: lsim/<bench>_power_report.csv (totals), lsim/power_hier.csv (per block), and in syn/log per run
 # <design>_<lib>_<bench>_<run>_{vcs,sim,pwr_pt}.log, _power3.rpt and _power_hier.rpt. A failed step prints
 # its log's last lines and the run is listed as FAILED at the end; the other runs go on.
@@ -142,7 +145,7 @@ for NODE in "${NODES[@]}"; do
         echo "== ${NODE} ${RUN}: compile (VCS)"
         VLOG=$LOG/${OUT}_${LIB_NAME}_${RUN}_vcs.log
         if ! vcs -timescale=1ps/1ps ../sources/tb_${TOP}_bench.v $PV ${NETLIST} $VFLAGS \
-                -sdf max:tb_${TOP}.dut:../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.sdf -debug_all -full64 > $VLOG 2>&1 \
+                -sdf max:tb_${TOP}.dut:../syn/${SYN_OUT}/${OUT}_${LIB_NAME}.sdf +define+TETRAMAX -debug_all -full64 > $VLOG 2>&1 \
                 || [ ! -x simv ]; then
             fail "${NODE} ${RUN} VCS" $VLOG; continue
         fi
@@ -154,6 +157,15 @@ for NODE in "${NODES[@]}"; do
             ./simv $ARGS > $LOG/${ID}_sim.log 2>&1
             grep -E "mismatches|Test passed|^Error" $LOG/${ID}_sim.log | tail -n 2 | sed 's/^/   /'
             if [ ! -s tb_${TOP}.vcd ]; then fail "${NODE} ${RUN} ${BENCHMARK} simulation (no VCD)" $LOG/${ID}_sim.log; continue; fi
+            # a simulation whose products or controller are wrong gives meaningless power: stop this run
+            SL=$LOG/${ID}_sim.log; bad=""
+            # checked from symptom to cause: the last message that applies is the one reported
+            [[ "$ARGS" == *FAULT_AT* ]] && ! grep -q "fault=1" $SL && bad="the injected fault did not reach the controller"
+            grep -q "^Error" $SL && bad="testbench reports wrong products"
+            nmis=$(grep -oE "[0-9]+ mismatches" $SL | tail -n 1 | cut -d' ' -f1)
+            [ -n "$nmis" ] && [ "$nmis" -gt 0 ] && bad="$nmis mismatches"
+            grep -qE "fault=x|pwr_e=x|pwr_p=x" $SL && bad="controller state unknown (X): flip-flops not reset"
+            if [ -n "$bad" ]; then fail "${NODE} ${RUN} ${BENCHMARK} simulation: $bad" $SL; continue; fi
             echo "== ${NODE} ${RUN} ${BENCHMARK}: power (PrimeTime)"
             rm -f $LOG/${OUT}_${LIB_NAME}_power3.rpt $LOG/${OUT}_${LIB_NAME}_power_hier.rpt
             (
@@ -167,7 +179,7 @@ for NODE in "${NODES[@]}"; do
             fi
             cp $LOG/${OUT}_${LIB_NAME}_power3.rpt $LOG/${ID}_power3.rpt
             cp $LOG/${OUT}_${LIB_NAME}_power_hier.rpt $LOG/${ID}_power_hier.rpt
-            if ! ( cd ../syn/run && python3 ../../lsim/create_report.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK} \
+            if ! ( cd ../syn/run && python3 ../../lsim/create_report.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode ${RUN} \
                    && python3 ../../lsim/hier_power.py -top ${OUT} -tech ${LIB_NAME} -bench ${BENCHMARK} -mode ${RUN} ) \
                    > $LOG/${ID}_report.log 2>&1; then
                 fail "${NODE} ${RUN} ${BENCHMARK} report scripts" $LOG/${ID}_report.log; continue

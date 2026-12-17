@@ -7,6 +7,7 @@ parser = argparse.ArgumentParser(description='Stereo Vision Core Simulation')
 parser.add_argument('-top','--top', default='BoothMult8bit', type=str, help='top entity')
 parser.add_argument('-tech','--technolgy', default="NanGate_15nm_OCL", type=str, help='technology')
 parser.add_argument('-bench','--benchmark', default="LeNet5", type=str, help='technology')
+parser.add_argument('-mode','--mode', default="", type=str, help='run of power_modes.sh (Mult8, SRC_M2post, ...)')
 
 
 
@@ -77,38 +78,24 @@ def main():
                 if item not in new_trace_data:
                     new_trace_data[item]=time_val
     
-    if not os.path.exists(output_report_file):
-        print(output_report_file)
-        with open(output_report_file,"+a") as ofile:  
-            nline=f"bench,tech,design"
-            for item in ITEMS:
-                nline=nline+f",{item}"
-            nline=nline+"\n"
-            ofile.write(nline)   
-           
-    with open(output_report_file,"+a") as ofile:
-        nline=f"{bench},{tech},{top_entity}"
-        for item in ITEMS:
-            if item in new_trace_data:
-                nline=nline+f",{new_trace_data[item]}"
-            else:
-                nline=nline+f","
-        nline=nline+"\n"
-        ofile.write(nline)        
-    
-
-
-
-    
-    
-    
-    
-    
-
-
-
-
-
+    # one row per (bench, tech, design, run): a rerun replaces its row instead of adding a duplicate
+    header = ["bench", "tech", "design", "run"] + ITEMS
+    row = [bench, tech, top_entity, args.mode] + [str(new_trace_data.get(item, "")) for item in ITEMS]
+    rows = []
+    if os.path.exists(output_report_file):
+        with open(output_report_file, newline="") as f:
+            old = list(csv.reader(f))
+        if old and old[0] == header:
+            rows = [r for r in old[1:] if r[:4] != row[:4]]
+        elif old:
+            keep = output_report_file.replace(".csv", "_old_format.csv")
+            os.replace(output_report_file, keep)
+            print(f"[create_report] {output_report_file} had no run column: moved to {keep}")
+    rows.append(row)
+    with open(output_report_file, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(header)
+        w.writerows(rows)
 
 
 if __name__=="__main__":
