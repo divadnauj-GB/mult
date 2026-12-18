@@ -61,6 +61,7 @@ run_cfg() {
 }
 
 node_cfg() {
+    LIB_AS_SOURCE=0
     N15V="syn/techlib/NanGate_15nm_OCL_v0.1_2014_06_Apache.A/front_end/verilog/NanGate_15nm_OCL_conditional.v"
     case $1 in
         asap7) LIB_PATH="syn/techlib/ASAP7/db"
@@ -68,6 +69,10 @@ node_cfg() {
                LIB_FILE="$(cd ../syn/techlib/ASAP7/db 2>/dev/null && ls asap7sc7p5t_*_RVT_TT_${ASAP7_MODEL:-ccsa}_*.db 2>/dev/null | tr '\n' ' ')"
                [ "$(wc -w <<< "$LIB_FILE")" -eq 5 ] || { echo "asap7: need the 5 ${ASAP7_MODEL:-ccsa} .db files" >&2; return 1; }
                LIB_VERILOG="$(cd .. && ls syn/techlib/ASAP7/verilog/asap7sc7p5t_*_RVT_TT_*.v 2>/dev/null | tr '\n' ' ')"
+               # VCS reads these as source, not as libraries (-v): each file repeats the flip-flop primitives
+               # (altos_dff_*) behind the same include guards, and read as libraries the guards set by the first
+               # files hide every copy (Error-[URMI] altos_dff_sr_err, altos_dff_sr_0 in the SEQ cells)
+               LIB_AS_SOURCE=1
                MAX_PATH_DELAY=${CLK_asap7:-400} ;;
         5)     LIB_PATH="syn/techlib/CNFET-OCL/CNFET5/LIB/CCS"; LIB_NAME="CORE_TypTyp_0p4_25_5nm"
                LIB_FILE="CNFET5_ccs_calibred_TT.db"; LIB_VERILOG=$N15V; MAX_PATH_DELAY=${CLK_5:-400} ;;
@@ -134,7 +139,8 @@ FAILED=(); DONE=()
 for NODE in "${NODES[@]}"; do
     node_setup "$NODE" || continue
     VFLAGS=""
-    for v in $LIB_VERILOG; do VFLAGS="$VFLAGS -v ${ROOT_DIR}/$v"; done
+    VOPT="-v"; [ "$LIB_AS_SOURCE" = 1 ] && VOPT=""
+    for v in $LIB_VERILOG; do VFLAGS="$VFLAGS $VOPT ${ROOT_DIR}/$v"; done
     for RUN in "${RUNS[@]}"; do
         IFS='|' read -r TOP TAG MODE ARGS <<< "$(run_cfg "$RUN")" || continue
         OUT=${TOP}${TAG}
