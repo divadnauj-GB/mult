@@ -18,6 +18,7 @@ HyReMul is the `BoothMult8bitSR` module; each file is a version for a different 
 | `BoothMult8bitSR4.v` | `BoothMult8bitSR` | **main design**: both datapaths, combinational | two-rail, complemented duplicate (`BoothEncoderCelln`) | self-correcting | none |
 | `BoothMult8bitSR5.v` | `BoothMult8bitSR` | **main design** (Dec 2026), mode M1 without controller: SR4 with a plain mux; extra output `error_mux[3:0]` | two-rail, complemented duplicate (`BoothEncoderCelln`) | plain mux, checked by parity per 4-bit group against the selected input | none |
 | `BoothMult8bitSR5C.v` (+ `SR5.v`) | `BoothMult8bitSRC` | SR5 with the power-gating controller; mode fixed by the `MODE` parameter (one netlist per mode: `_M1`, `_M2`, `_M3`) | as SR5 | as SR5, select from the controller | detection: 0 (M1), 1 + LW (M2, M3); pipeline: PIPE = 1: 22, PIPE = 2: 37 |
+| `BoothMult8bitReg.v` | `BoothMult8bitR`, `BoothMult8bitTMRR` | Mult8 and TMR followed by the 16-bit product register (baselines for the operating modes, against SR5C with PIPE = 1) | none | as Mult8 / TMR | 16 |
 
 SR5 keeps SR4's datapath, checker and Pow2 path and replaces the self-correcting multiplexer by 16
 MUX2 cells plus one parity check per group of G = 4 bits (parameter `G`; G = 16 gives a single check):
@@ -72,7 +73,7 @@ SR5C (`lsim/power_hier.csv`) instead of differences between SR2, SR3 and SR4.
 | flow | entry point | paper |
 |---|---|---|
 | synthesis at 130 nm (IHP SG13G2, 1.2 V), 45 nm (NanGate45), 7 nm (ASAP7 FinFET, 0.7 V; set up as in `syn/techlib/ASAP7/README.md`) and 5 nm (CNFET open cell library, 0.4 V), with the CCS Liberty views at every node but 130 nm (IHP ships NLDM only; ASAP7 view set by `ASAP7_MODEL`, default `ccsa`); NanGate15 (`15`) and CNFET 7 nm (`7`) are still defined but left out of the paper; `NODES`, `SRC_MODES`, `SRC_COMMON` select what runs | `syn/bin/run_syn.sh` -> `syn_nangate.tcl` | Table PPA (area, cells), area breakdown (`*_area_hier.txt`) |
-| gate-level simulation with SDF of 65,536 operand pairs sampled from each DNN's multiplications (`sources/benchmarks/Trace_mul_operations_*.txt`), PrimeTime PX time-based power, for Mult8, TMR, SR5 and SR5C in each mode (before and after the switch) | `lsim/power_modes.sh` -> `pt_pow_sim_vcd.tcl`, `create_report.py` (totals) and `hier_power.py` (per block, `lsim/power_hier.csv`); `logic_sim.sh` is the older per-node script | Table PPA (power), power of the operating modes (Eq. 9) |
+| gate-level simulation with SDF of 65,536 operand pairs sampled from each DNN's multiplications (`sources/benchmarks/Trace_mul_operations_*.txt`), PrimeTime PX time-based power, for Mult8, TMR, SR5, SR5C in each mode (before and after the switch) and the registered baselines Mult8R and TMRR | `lsim/power_modes.sh` -> `pt_pow_sim_vcd.tcl`, `create_report.py` (totals) and `hier_power.py` (per block, `lsim/power_hier.csv`); `logic_sim.sh` is the older per-node script | Table PPA (power), power of the operating modes (Eq. 9) |
 | stuck-at fault coverage | `fault_sim/scfsim.py` (see its README); every node: `fault_sim/run_nodes.sh` | coverage table, gate-level tables for the DNN campaigns |
 
 ## Synthesis with a timing constraint

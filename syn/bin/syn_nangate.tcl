@@ -58,6 +58,11 @@ if { $TOPLEVEL  == "BoothMult8bitTMR"} {
     # SR5 with the power-gating controller; the mode is the MODE parameter (SRC_PARAMS), one netlist per mode
     analyze -format verilog -work work ${RTL_PATH}/BoothMult8bitSR5.v
     analyze -format verilog -work work ${RTL_PATH}/BoothMult8bitSR5C.v
+} elseif { $TOPLEVEL == "BoothMult8bitR" || $TOPLEVEL == "BoothMult8bitTMRR" } {
+    # registered baselines: Mult8 or TMR followed by the 16-bit product register (BoothMult8bitReg.v)
+    analyze -format verilog -work work ${RTL_PATH}/BoothMult8bit.v
+    analyze -format verilog -work work ${RTL_PATH}/BoothMult8bitTMR.v
+    analyze -format verilog -work work ${RTL_PATH}/BoothMult8bitReg.v
 } else {
     analyze -format verilog -work work ${RTL_PATH}/BoothMult8bit.v
 }

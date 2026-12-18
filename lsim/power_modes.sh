@@ -9,7 +9,7 @@
 # Run from lsim/ after syn/bin/run_syn.sh. Settings (environment variables, defaults in brackets):
 #   NODES       [130 45 asap7 5] (15 and 7 still defined); a node is skipped when its netlists are missing
 #   BENCHMARKS  [LeNet5 mobilenetv2 resnet18 ResNet50 vgg16 vit]
-#   RUNS        [Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post]
+#   RUNS        [Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post Mult8R TMRR]
 #   PIPE, LW    the BoothMult8bitSRC parameters used at synthesis (SRC_COMMON in run_syn.sh) [1, 1]
 #   CLK_<node>  clock period in ps for area-driven netlists (SYN_OUT=out), e.g. CLK_45=3050
 #               [400 at asap7/15/7/5 nm, 6670 at 45/130 nm]; netlists synthesized with a clock
@@ -32,6 +32,7 @@
 #   SRC_M2post      M2 after the switch: the exact datapath's flag is forced at op 2; the VCD starts
 #                   after the wake-up, products come from P and E is clamped
 #   SRC_M3pre/post  the same for M3
+#   Mult8R, TMRR    Mult8 and TMR with the 16-bit product register, the baselines of the operating modes
 # Nothing is power gated in the netlists: a switched-off domain still toggles in simulation, so take
 # the blocks of power_hier.csv (ExactDP, Pow2Mult, MuxSel, GroupCheck, Ctrl, clamps, ZeroGate), not the total.
 
@@ -42,7 +43,7 @@ PIPE=${PIPE:-1}
 LW=${LW:-1}
 NODES=(${NODES:-130 45 asap7 5})
 BENCHMARKS=(${BENCHMARKS:-LeNet5 mobilenetv2 resnet18 ResNet50 vgg16 vit})
-RUNS=(${RUNS:-Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post})
+RUNS=(${RUNS:-Mult8 TMR SR SRC_M1 SRC_M2pre SRC_M2post SRC_M3pre SRC_M3post Mult8R TMRR})
 DUMP_POST=$((LW + 8))
 
 # run -> top module | file tag | MODE | simulation plusargs
@@ -56,6 +57,8 @@ run_cfg() {
         SRC_M2post) echo "BoothMult8bitSRC|_M2|2|+FAULT_AT=2 +DUMP_FROM=${DUMP_POST}" ;;
         SRC_M3pre)  echo "BoothMult8bitSRC|_M3|3|" ;;
         SRC_M3post) echo "BoothMult8bitSRC|_M3|3|+FAULT_AT=2 +DUMP_FROM=${DUMP_POST}" ;;
+        Mult8R)     echo "BoothMult8bitR||0|" ;;
+        TMRR)       echo "BoothMult8bitTMRR||0|" ;;
         *)          echo "unknown run $1" >&2; return 1 ;;
     esac
 }
